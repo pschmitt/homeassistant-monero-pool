@@ -8,7 +8,7 @@ import json
 import logging
 import os
 import shlex
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import quote, urlparse
@@ -18,6 +18,9 @@ from aiohttp import ClientError, ClientResponseError, ClientSession
 
 from .const import DEFAULT_REQUEST_TIMEOUT, PICOMONERO
 from .exceptions import MoneroPoolAuthError, MoneroPoolConnectionError
+
+# Runs a command on an SSH Host device; returns (exit_status, stdout, stderr).
+SshRunner = Callable[[str, float], Awaitable[tuple[int | None, str, str]]]
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -313,6 +316,7 @@ class XmrigProxyClient:
         ssh_known_hosts: str = "",
         ssh_private_key: str = "",
         request_timeout: int = DEFAULT_REQUEST_TIMEOUT,
+        ssh_runner: SshRunner | None = None,
     ) -> None:
         """Initialize the client."""
         self.url = normalize_url(url)
@@ -321,6 +325,7 @@ class XmrigProxyClient:
         self._ssh_host = ssh_host.strip()
         self._ssh_known_hosts = ssh_known_hosts.strip()
         self._ssh_private_key = ssh_private_key.strip()
+        self._ssh_runner = ssh_runner
         self._request_timeout = request_timeout
 
     @property
@@ -341,6 +346,14 @@ class XmrigProxyClient:
 
     async def async_fetch_data(self) -> XmrigProxyStats:
         """Fetch and normalize XMRig proxy stats."""
+        if self._ssh_runner is not None:
+            return self._normalize(
+                await _async_fetch_json_via_runner(
+                    self._ssh_runner,
+                    _curl_command(self.url, self._token, self._request_timeout),
+                    self._request_timeout,
+                )
+            )
         if self._ssh_host:
             return self._normalize(await self._async_fetch_data_via_ssh())
 
@@ -534,10 +547,17 @@ class SshJsonFetcher:
     _ssh_host: str
     _ssh_known_hosts: str
     _ssh_private_key: str
+    _ssh_runner: SshRunner | None
     _request_timeout: int
 
     async def _async_request_json(self, url: str) -> Any:
         """Fetch JSON from a URL, optionally via SSH."""
+        if self._ssh_runner is not None:
+            return await _async_fetch_json_via_runner(
+                self._ssh_runner,
+                _curl_command(url, self._token, self._request_timeout),
+                self._request_timeout,
+            )
         if self._ssh_host:
             return await self._async_fetch_json_via_ssh(url)
 
@@ -657,6 +677,7 @@ class P2poolClient(SshJsonFetcher):
         ssh_known_hosts: str = "",
         ssh_private_key: str = "",
         request_timeout: int = DEFAULT_REQUEST_TIMEOUT,
+        ssh_runner: SshRunner | None = None,
     ) -> None:
         """Initialize the client."""
         self.url = normalize_url(url)
@@ -665,6 +686,7 @@ class P2poolClient(SshJsonFetcher):
         self._ssh_host = ssh_host.strip()
         self._ssh_known_hosts = ssh_known_hosts.strip()
         self._ssh_private_key = ssh_private_key.strip()
+        self._ssh_runner = ssh_runner
         self._request_timeout = request_timeout
 
     @property
@@ -777,3 +799,24 @@ class P2poolClient(SshJsonFetcher):
             last_share_seconds=_as_int(parts[3] if len(parts) > 3 else None),
             raw=raw,
         )
+
+
+def _curl_command(url: str, token: str, timeout: int) -> str:
+    """Return the remote curl command for ``url``."""
+    cmd_parts = ["curl", "-fsSL", "--max-time", str(timeout)]
+    if token:
+        cmd_parts.extend(["-H", f"Authorization: Bearer {token}"])
+    cmd_parts.append(url)
+    return shlex.join(cmd_parts)
+
+
+async def _async_fetch_json_via_runner(runner: SshRunner, cmd: str, timeout: float) -> Any:
+    """Run curl on an SSH Host device and parse its JSON output."""
+    exit_status, stdout, stderr = await runner(cmd, timeout + 15)
+    if exit_status != 0:
+        msg = (stderr or "").strip()
+        raise MoneroPoolConnectionError(f"SSH fetch failed: {msg or exit_status}")
+    try:
+        return json.loads(stdout)
+    except (json.JSONDecodeError, ValueError) as err:
+        raise MoneroPoolConnectionError("Unexpected SSH response") from err

@@ -9,8 +9,11 @@ import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.const import CONF_NAME, CONF_SCAN_INTERVAL, CONF_URL
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.data_entry_flow import section
 from homeassistant.helpers.selector import (
     BooleanSelector,
+    ConfigEntrySelector,
+    ConfigEntrySelectorConfig,
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
@@ -25,6 +28,7 @@ from .const import (
     CONF_API_URL,
     CONF_MODE,
     CONF_SSH_HOST,
+    CONF_SSH_HOST_ENTRY,
     CONF_SSH_KNOWN_HOSTS,
     CONF_SSH_PRIVATE_KEY,
     CONF_TOKEN,
@@ -57,13 +61,45 @@ async def validate_input(hass: HomeAssistant, data: dict[str, Any]) -> dict[str,
     if data[CONF_MODE] == MODE_HASHVAULT:
         unique_source = data[CONF_WALLET]
     elif data[CONF_MODE] == MODE_XMRIG_PROXY:
-        unique_source = f"{data.get(CONF_SSH_HOST, '')}:{data[CONF_URL]}"
+        unique_source = f"{_ssh_source(data)}:{data[CONF_URL]}"
     else:
-        unique_source = f"{data.get(CONF_SSH_HOST, '')}:{data[CONF_URL]}"
+        unique_source = f"{_ssh_source(data)}:{data[CONF_URL]}"
     return {
         "title": data.get(CONF_NAME) or client.server_name,
         "unique_id": f"{data[CONF_MODE]}:{unique_source}",
     }
+
+
+def _ssh_source(data: dict[str, Any]) -> str:
+    """Return the SSH part of the unique id: the SSH Host entry or user@host."""
+    return data.get(CONF_SSH_HOST_ENTRY) or data.get(CONF_SSH_HOST, "")
+
+
+# Collapsed section with the integration's own SSH settings, used when no SSH
+# Host device is selected. Stored flat in the entry data.
+SECTION_SSH_MANUAL = "ssh_manual"
+
+
+def _ssh_manual_schema(defaults: dict[str, Any]) -> vol.Schema:
+    return vol.Schema(
+        {
+            vol.Optional(CONF_SSH_HOST, default=defaults.get(CONF_SSH_HOST, "")): TextSelector(),
+            vol.Optional(CONF_SSH_KNOWN_HOSTS): TextSelector(TextSelectorConfig(multiline=True)),
+            vol.Optional(CONF_SSH_PRIVATE_KEY): TextSelector(TextSelectorConfig(multiline=True)),
+        }
+    )
+
+
+def _flatten(user_input: dict[str, Any]) -> dict[str, Any]:
+    """Merge the manual SSH section into the top level."""
+    data = {k: v for k, v in user_input.items() if k != SECTION_SSH_MANUAL}
+    data.update(user_input.get(SECTION_SSH_MANUAL) or {})
+    return data
+
+
+def _suggested(defaults: dict[str, Any], key: str) -> dict[str, Any]:
+    value = defaults.get(key)
+    return {"description": {"suggested_value": value}} if value else {}
 
 
 def hashvault_schema(defaults: dict[str, Any]) -> vol.Schema:
@@ -101,9 +137,12 @@ def xmrig_proxy_schema(
                 CONF_URL,
                 default=defaults.get(CONF_URL, DEFAULT_XMRIG_PROXY_URL),
             ): TextSelector(),
-            vol.Optional(CONF_SSH_HOST, default=defaults.get(CONF_SSH_HOST, "")): TextSelector(),
-            vol.Optional(CONF_SSH_KNOWN_HOSTS): TextSelector(TextSelectorConfig(multiline=True)),
-            vol.Optional(CONF_SSH_PRIVATE_KEY): TextSelector(TextSelectorConfig(multiline=True)),
+            vol.Optional(CONF_SSH_HOST_ENTRY, **_suggested(defaults, CONF_SSH_HOST_ENTRY)): (
+                ConfigEntrySelector(ConfigEntrySelectorConfig(integration="ssh_host"))
+            ),
+            vol.Required(SECTION_SSH_MANUAL): section(
+                _ssh_manual_schema(defaults), {"collapsed": True}
+            ),
             token_marker: TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
             vol.Optional(
                 CONF_NAME,
@@ -125,9 +164,12 @@ def p2pool_schema(defaults: dict[str, Any]) -> vol.Schema:
                 CONF_URL,
                 default=defaults.get(CONF_URL, DEFAULT_P2POOL_URL),
             ): TextSelector(),
-            vol.Optional(CONF_SSH_HOST, default=defaults.get(CONF_SSH_HOST, "")): TextSelector(),
-            vol.Optional(CONF_SSH_KNOWN_HOSTS): TextSelector(TextSelectorConfig(multiline=True)),
-            vol.Optional(CONF_SSH_PRIVATE_KEY): TextSelector(TextSelectorConfig(multiline=True)),
+            vol.Optional(CONF_SSH_HOST_ENTRY, **_suggested(defaults, CONF_SSH_HOST_ENTRY)): (
+                ConfigEntrySelector(ConfigEntrySelectorConfig(integration="ssh_host"))
+            ),
+            vol.Required(SECTION_SSH_MANUAL): section(
+                _ssh_manual_schema(defaults), {"collapsed": True}
+            ),
             vol.Optional(CONF_TOKEN): TextSelector(
                 TextSelectorConfig(type=TextSelectorType.PASSWORD)
             ),
@@ -170,6 +212,7 @@ class MoneroPoolConfigFlow(ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
 
         if user_input is not None:
+            user_input = _flatten(user_input)
             data = {
                 CONF_MODE: MODE_HASHVAULT,
                 CONF_WALLET: user_input[CONF_WALLET].strip(),
@@ -208,10 +251,12 @@ class MoneroPoolConfigFlow(ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
 
         if user_input is not None:
+            user_input = _flatten(user_input)
             data = {
                 CONF_MODE: MODE_XMRIG_PROXY,
                 CONF_URL: normalize_url(user_input[CONF_URL]),
                 CONF_SSH_HOST: user_input.get(CONF_SSH_HOST, "").strip(),
+                CONF_SSH_HOST_ENTRY: user_input.get(CONF_SSH_HOST_ENTRY, ""),
                 CONF_SSH_KNOWN_HOSTS: user_input.get(CONF_SSH_KNOWN_HOSTS, ""),
                 CONF_SSH_PRIVATE_KEY: user_input.get(CONF_SSH_PRIVATE_KEY, ""),
                 CONF_TOKEN: user_input.get(CONF_TOKEN, ""),
@@ -250,10 +295,12 @@ class MoneroPoolConfigFlow(ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
 
         if user_input is not None:
+            user_input = _flatten(user_input)
             data = {
                 CONF_MODE: MODE_P2POOL,
                 CONF_URL: normalize_url(user_input[CONF_URL]),
                 CONF_SSH_HOST: user_input.get(CONF_SSH_HOST, "").strip(),
+                CONF_SSH_HOST_ENTRY: user_input.get(CONF_SSH_HOST_ENTRY, ""),
                 CONF_SSH_KNOWN_HOSTS: user_input.get(CONF_SSH_KNOWN_HOSTS, ""),
                 CONF_SSH_PRIVATE_KEY: user_input.get(CONF_SSH_PRIVATE_KEY, ""),
                 CONF_TOKEN: user_input.get(CONF_TOKEN, ""),
@@ -314,6 +361,7 @@ class MoneroPoolConfigFlow(ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
 
         if user_input is not None:
+            user_input = _flatten(user_input)
             if mode == MODE_HASHVAULT:
                 data = {
                     **entry.data,
@@ -326,6 +374,7 @@ class MoneroPoolConfigFlow(ConfigFlow, domain=DOMAIN):
                     **entry.data,
                     CONF_URL: normalize_url(user_input[CONF_URL]),
                     CONF_SSH_HOST: user_input.get(CONF_SSH_HOST, "").strip(),
+                    CONF_SSH_HOST_ENTRY: user_input.get(CONF_SSH_HOST_ENTRY, ""),
                     CONF_SSH_KNOWN_HOSTS: user_input.get(CONF_SSH_KNOWN_HOSTS)
                     or entry.data.get(CONF_SSH_KNOWN_HOSTS, ""),
                     CONF_SSH_PRIVATE_KEY: user_input.get(CONF_SSH_PRIVATE_KEY)
@@ -338,6 +387,7 @@ class MoneroPoolConfigFlow(ConfigFlow, domain=DOMAIN):
                     **entry.data,
                     CONF_URL: normalize_url(user_input[CONF_URL]),
                     CONF_SSH_HOST: user_input.get(CONF_SSH_HOST, "").strip(),
+                    CONF_SSH_HOST_ENTRY: user_input.get(CONF_SSH_HOST_ENTRY, ""),
                     CONF_SSH_KNOWN_HOSTS: user_input.get(CONF_SSH_KNOWN_HOSTS)
                     or entry.data.get(CONF_SSH_KNOWN_HOSTS, ""),
                     CONF_SSH_PRIVATE_KEY: user_input.get(CONF_SSH_PRIVATE_KEY)
@@ -383,6 +433,7 @@ class MoneroPoolConfigFlow(ConfigFlow, domain=DOMAIN):
         """Reconfigure Hashvault."""
         errors: dict[str, str] = {}
         if user_input is not None:
+            user_input = _flatten(user_input)
             data = {
                 **entry.data,
                 CONF_WALLET: user_input[CONF_WALLET].strip(),
@@ -421,10 +472,12 @@ class MoneroPoolConfigFlow(ConfigFlow, domain=DOMAIN):
         """Reconfigure p2pool."""
         errors: dict[str, str] = {}
         if user_input is not None:
+            user_input = _flatten(user_input)
             data = {
                 **entry.data,
                 CONF_URL: normalize_url(user_input[CONF_URL]),
                 CONF_SSH_HOST: user_input.get(CONF_SSH_HOST, "").strip(),
+                CONF_SSH_HOST_ENTRY: user_input.get(CONF_SSH_HOST_ENTRY, ""),
                 CONF_SSH_KNOWN_HOSTS: user_input.get(CONF_SSH_KNOWN_HOSTS)
                 or entry.data.get(CONF_SSH_KNOWN_HOSTS, ""),
                 CONF_SSH_PRIVATE_KEY: user_input.get(CONF_SSH_PRIVATE_KEY)
@@ -464,10 +517,12 @@ class MoneroPoolConfigFlow(ConfigFlow, domain=DOMAIN):
         """Reconfigure XMRig proxy."""
         errors: dict[str, str] = {}
         if user_input is not None:
+            user_input = _flatten(user_input)
             data = {
                 **entry.data,
                 CONF_URL: normalize_url(user_input[CONF_URL]),
                 CONF_SSH_HOST: user_input.get(CONF_SSH_HOST, "").strip(),
+                CONF_SSH_HOST_ENTRY: user_input.get(CONF_SSH_HOST_ENTRY, ""),
                 CONF_SSH_KNOWN_HOSTS: user_input.get(CONF_SSH_KNOWN_HOSTS)
                 or entry.data.get(CONF_SSH_KNOWN_HOSTS, ""),
                 CONF_SSH_PRIVATE_KEY: user_input.get(CONF_SSH_PRIVATE_KEY)

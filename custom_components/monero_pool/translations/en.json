@@ -24,12 +24,21 @@
         "description": "Connect Home Assistant to the XMRig proxy /1/workers endpoint.",
         "data": {
           "url": "Workers endpoint URL",
-          "ssh_host": "SSH host (user@host)",
-          "ssh_known_hosts": "SSH host keys (known_hosts format)",
-          "ssh_private_key": "SSH private key (leave empty to use the HA default key)",
+          "ssh_host_entry": "SSH Host device (optional, fetch over SSH)",
           "token": "API token",
           "name": "Name",
           "verify_ssl": "Verify SSL certificate"
+        },
+        "sections": {
+          "ssh_manual": {
+            "name": "Manual SSH settings",
+            "description": "Only used when no SSH Host device is selected.",
+            "data": {
+              "ssh_host": "SSH host (user@host)",
+              "ssh_known_hosts": "SSH host keys (known_hosts format)",
+              "ssh_private_key": "SSH private key (leave empty to use the HA default key)"
+            }
+          }
         }
       },
       "p2pool": {
@@ -37,12 +46,21 @@
         "description": "Connect Home Assistant to a p2pool data-api endpoint.",
         "data": {
           "url": "p2pool API base URL",
-          "ssh_host": "SSH host (user@host)",
-          "ssh_known_hosts": "SSH host keys (known_hosts format)",
-          "ssh_private_key": "SSH private key (leave empty to use the HA default key)",
+          "ssh_host_entry": "SSH Host device (optional, fetch over SSH)",
           "token": "API token",
           "name": "Name",
           "verify_ssl": "Verify SSL certificate"
+        },
+        "sections": {
+          "ssh_manual": {
+            "name": "Manual SSH settings",
+            "description": "Only used when no SSH Host device is selected.",
+            "data": {
+              "ssh_host": "SSH host (user@host)",
+              "ssh_known_hosts": "SSH host keys (known_hosts format)",
+              "ssh_private_key": "SSH private key (leave empty to use the HA default key)"
+            }
+          }
         }
       },
       "reconfigure": {
@@ -52,12 +70,21 @@
           "wallet": "Wallet address",
           "api_url": "API URL",
           "url": "Workers endpoint URL",
-          "ssh_host": "SSH host (user@host)",
-          "ssh_known_hosts": "SSH host keys (known_hosts format)",
-          "ssh_private_key": "SSH private key (leave empty to keep the current key)",
+          "ssh_host_entry": "SSH Host device (optional, fetch over SSH)",
           "token": "API token",
           "name": "Name",
           "verify_ssl": "Verify SSL certificate"
+        },
+        "sections": {
+          "ssh_manual": {
+            "name": "Manual SSH settings",
+            "description": "Only used when no SSH Host device is selected.",
+            "data": {
+              "ssh_host": "SSH host (user@host)",
+              "ssh_known_hosts": "SSH host keys (known_hosts format)",
+              "ssh_private_key": "SSH private key (leave empty to keep the current key)"
+            }
+          }
         }
       },
       "reauth_confirm": {
@@ -67,12 +94,21 @@
           "wallet": "Wallet address",
           "api_url": "API URL",
           "url": "Workers endpoint URL",
-          "ssh_host": "SSH host (user@host)",
-          "ssh_known_hosts": "SSH host keys (known_hosts format)",
-          "ssh_private_key": "SSH private key (leave empty to keep the current key)",
+          "ssh_host_entry": "SSH Host device (optional, fetch over SSH)",
           "token": "API token",
           "name": "Name",
           "verify_ssl": "Verify SSL certificate"
+        },
+        "sections": {
+          "ssh_manual": {
+            "name": "Manual SSH settings",
+            "description": "Only used when no SSH Host device is selected.",
+            "data": {
+              "ssh_host": "SSH host (user@host)",
+              "ssh_known_hosts": "SSH host keys (known_hosts format)",
+              "ssh_private_key": "SSH private key (leave empty to keep the current key)"
+            }
+          }
         }
       }
     },

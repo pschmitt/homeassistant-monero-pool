@@ -36,9 +36,10 @@ directory and restart.
 4. Inspect the aggregate and per-worker sensors.
 
 For a proxy HTTP API bound only to localhost, use
-`http://127.0.0.1:9674/1/workers` as the endpoint and enter
-`user@miner.example.com` as the SSH host. Enter an access token if the proxy
-requires one.
+`http://127.0.0.1:9674/1/workers` as the endpoint and pick an
+[SSH Host](https://github.com/pschmitt/homeassistant-ssh-host) device. Without
+SSH Host, open **Manual SSH settings** and enter `user@miner.example.com` as
+the SSH host. Enter an access token if the proxy requires one.
 
 ## License
 

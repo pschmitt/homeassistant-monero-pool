@@ -16,6 +16,7 @@ from .const import (
     CONF_API_URL,
     CONF_MODE,
     CONF_SSH_HOST,
+    CONF_SSH_HOST_ENTRY,
     CONF_SSH_KNOWN_HOSTS,
     CONF_SSH_PRIVATE_KEY,
     CONF_TOKEN,
@@ -27,6 +28,7 @@ from .const import (
     PLATFORMS,
 )
 from .coordinator import MoneroPoolCoordinator
+from .ssh_host_bridge import make_ssh_host_runner
 
 
 def create_client(
@@ -45,6 +47,11 @@ def create_client(
             api_url=data[CONF_API_URL],
             wallet=data[CONF_WALLET],
         )
+    ssh_runner = (
+        make_ssh_host_runner(hass, data[CONF_SSH_HOST_ENTRY])
+        if data.get(CONF_SSH_HOST_ENTRY)
+        else None
+    )
     if data[CONF_MODE] == MODE_P2POOL:
         return P2poolClient(
             session=session,
@@ -53,6 +60,7 @@ def create_client(
             ssh_host=data.get(CONF_SSH_HOST, ""),
             ssh_known_hosts=data.get(CONF_SSH_KNOWN_HOSTS, ""),
             ssh_private_key=data.get(CONF_SSH_PRIVATE_KEY, ""),
+            ssh_runner=ssh_runner,
         )
     return XmrigProxyClient(
         session=session,
@@ -61,6 +69,7 @@ def create_client(
         ssh_host=data.get(CONF_SSH_HOST, ""),
         ssh_known_hosts=data.get(CONF_SSH_KNOWN_HOSTS, ""),
         ssh_private_key=data.get(CONF_SSH_PRIVATE_KEY, ""),
+        ssh_runner=ssh_runner,
     )
 
 

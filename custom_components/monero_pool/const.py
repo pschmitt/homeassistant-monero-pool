@@ -11,6 +11,8 @@ CONF_MODE = "mode"
 CONF_WALLET = "wallet"
 CONF_API_URL = "api_url"
 CONF_SSH_HOST = "ssh_host"
+# Config entry id of an SSH Host (ssh_host integration) to use instead of the fields below.
+CONF_SSH_HOST_ENTRY = "ssh_host_entry"
 CONF_SSH_KNOWN_HOSTS = "ssh_known_hosts"
 CONF_SSH_PRIVATE_KEY = "ssh_private_key"
 CONF_TOKEN = "token"
