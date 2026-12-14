@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+from typing import Any
+
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import slugify
 
-from .const import DOMAIN
+from .const import CONF_SSH_HOST_ENTRY, DOMAIN
 from .coordinator import MoneroPoolCoordinator
 
 
@@ -30,4 +33,18 @@ class MoneroPoolEntity(CoordinatorEntity[MoneroPoolCoordinator]):
             manufacturer=self.coordinator.client.manufacturer,
             model=self.coordinator.client.server_name,
             entry_type=DeviceEntryType.SERVICE,
+            **ssh_host_via_device(self.hass, entry.data.get(CONF_SSH_HOST_ENTRY)),
         )
+
+
+def ssh_host_via_device(hass, entry_id: str | None) -> dict[str, Any]:
+    """Return DeviceInfo keys linking to the SSH Host device it goes through."""
+    if not entry_id:
+        return {}
+    device = dr.async_get(hass).async_get_device(identifiers={("ssh_host", entry_id)})
+    if device is None:
+        return {}
+    # HA 2026.12 links by device id; older versions take the identifier.
+    if "via_device_id" in DeviceInfo.__annotations__:
+        return {"via_device_id": device.id}
+    return {"via_device": ("ssh_host", entry_id)}
