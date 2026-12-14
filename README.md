@@ -41,6 +41,25 @@ For a proxy HTTP API bound only to localhost, use
 SSH Host, open **Manual SSH settings** and enter `user@miner.example.com` as
 the SSH host. Enter an access token if the proxy requires one.
 
+## Nix
+
+The flake packages the integration for NixOS. Add it to
+`services.home-assistant.customComponents`:
+
+```nix
+{
+  inputs.monero-pool.url = "github:pschmitt/homeassistant-monero-pool";
+
+  # in a NixOS module
+  services.home-assistant.customComponents = [
+    inputs.monero-pool.packages.${pkgs.stdenv.hostPlatform.system}.monero_pool
+  ];
+}
+```
+
+Or apply `inputs.monero-pool.overlays.default` and use
+`pkgs.home-assistant-custom-components.monero_pool`.
+
 ## License
 
 [GPL-3.0-or-later](LICENSE).
