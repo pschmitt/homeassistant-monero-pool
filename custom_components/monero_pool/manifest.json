@@ -1,6 +1,9 @@
 {
   "domain": "monero_pool",
   "name": "Monero Pool",
+  "after_dependencies": [
+    "ssh_host"
+  ],
   "codeowners": [
     "@pschmitt"
   ],
